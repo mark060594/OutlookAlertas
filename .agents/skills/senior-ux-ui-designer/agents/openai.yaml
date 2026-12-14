@@ -1,0 +1,4 @@
+interface:
+  display_name: "Senior UX/UI Designer"
+  short_description: "Diseño UX/UI para SaaS y aplicaciones empresariales"
+  default_prompt: "Usa $senior-ux-ui-designer para diseñar o revisar esta interfaz respetando su identidad y las tareas principales."

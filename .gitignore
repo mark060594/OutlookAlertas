@@ -1,0 +1,14 @@
+/backend/data/
+**/node_modules/
+**/bin/
+**/obj/
+**/dist/
+**/.vite-cache/
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.pem
+*.key
+*.user

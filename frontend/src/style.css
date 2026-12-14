@@ -1,0 +1,142 @@
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
+
+:root {
+  font-family: "DM Sans", system-ui, sans-serif;
+  color: #15213b;
+  background: #f1f4f9;
+  font-synthesis: none;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+h1, h2, h3, p { margin: 0; }
+.desk { min-height: 100vh; }
+.desk-header { background: #131d36; color: #fff; }
+.desk-header-inner, .desk-main { width: min(100% - 48px, 1160px); margin: 0 auto; }
+.desk-header-inner { min-height: 69px; display: flex; align-items: center; justify-content: space-between; gap: 1rem; }
+.desk-brand { display: flex; align-items: center; gap: .7rem; font: 800 1rem Manrope, system-ui, sans-serif; letter-spacing: -.015em; }
+.desk-mark { background: #aebcff; color: #182655; border-radius: 9px; width: 32px; height: 32px; display: grid; place-items: center; font-size: 1.35rem; }
+.desk-mode { padding: .4rem .7rem; border: 1px solid #60708e; border-radius: 100px; font-size: .8rem; color: #e8edfd; }
+.desk-main { padding: clamp(2rem, 5vw, 4rem) 0 4rem; }
+.desk-title h1 { font: 800 clamp(2rem, 5vw, 3.35rem)/1.12 Manrope, system-ui, sans-serif; letter-spacing: -.055em; }
+.desk-title p { margin-top: .65rem; color: #53627b; }
+.desk-connection { margin: 1.5rem 0; padding: .85rem 1rem; border: 1px solid #cbd5ea; border-radius: .85rem; background: #e8eefb; display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.desk-connection strong { font-weight: 800; display: inline-block; margin-right: .5rem; }
+.desk-connection small { color: #44536e; }
+.desk-connection .desk-actions { margin-left: auto; }
+.desk-consent { flex-basis: 100%; padding-top: 1rem; border-top: 1px solid #cad4e6; }
+.desk-consent .desk-actions { margin-top: .65rem; }
+.desk-grid { display: grid; grid-template-columns: minmax(0, 1.28fr) minmax(0, 1fr); align-items: start; gap: 1.25rem; }
+.desk-panel { min-width: 0; background: #fff; border: 1px solid #d7dfed; border-radius: 1rem; box-shadow: 0 3px 12px #16233f08; }
+.desk-panel-head { display: flex; justify-content: space-between; align-items: center; gap: .5rem; padding: 1.05rem 1.2rem; border-bottom: 1px solid #e0e6f0; }
+.desk-panel h2, .desk-dialog h2 { font: 800 1.15rem Manrope, system-ui, sans-serif; }
+.desk-count { color: #354772; background: #edf1f9; font-weight: 700; font-size: .8rem; padding: .3rem .6rem; border-radius: .45rem; white-space: nowrap; }
+.desk-list { margin: 0; padding: 0; list-style: none; }
+.desk-alert, .desk-task { display: flex; align-items: flex-start; gap: .85rem; padding: .95rem 1.2rem; }
+.desk-alert + .desk-alert, .desk-task + .desk-task { border-top: 1px solid #e7ebf2; }
+.desk-task { align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.desk-avatar { flex: 0 0 38px; height: 38px; display: grid; place-items: center; font-size: .76rem; font-weight: 800; color: #354884; background: #eaf0ff; border-radius: .65rem; }
+.desk-row-content { min-width: 0; overflow-wrap: anywhere; }
+.desk-row-content h3 { font-size: .98rem; line-height: 1.32; }
+.desk-row-content p, .desk-empty, .desk-dialog p { font-size: .9rem; color: #53627b; }
+.desk-row-content p { margin-top: .3rem; }
+.desk-empty { padding: 1.25rem; line-height: 1.5; }
+.desk-item-state { display: inline-block; margin-top: .5rem; color: #285e4d; font-size: .82rem; font-weight: 700; }
+.desk-task-state { display: inline-block; margin-bottom: .4rem; color: #354884; font-weight: 800; font-size: .77rem; }
+.desk-task-state.done { color: #285e4d; }
+.desk-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.desk button, .desk-button { display: inline-flex; justify-content: center; align-items: center; min-height: 42px; padding: .55rem .85rem; border: 1px solid transparent; border-radius: .55rem; color: #fff; background: #374bac; font: 700 .87rem "DM Sans", system-ui, sans-serif; text-decoration: none; cursor: pointer; }
+.desk button:not(:disabled):hover, .desk-button:hover { background: #293986; }
+.desk button:disabled { cursor: default; opacity: .6; }
+.desk button.desk-secondary { background: #fff; color: #273c81; border-color: #c6d1e9; }
+.desk button.desk-secondary:not(:disabled):hover { background: #edf2fc; }
+.desk button.desk-link { color: #2f438e; background: transparent; padding-inline: 0; }
+.desk button.desk-link:not(:disabled):hover { background: transparent; text-decoration: underline; }
+.desk :focus-visible { outline: 3px solid #576fcb; outline-offset: 3px; }
+.desk-feedback { margin: .55rem 0; padding: .65rem .85rem; border-radius: .55rem; color: #204d3c; background: #e0f1e9; }
+.desk-feedback.error { color: #802338; background: #fff0f2; }
+.desk-dialog { width: min(440px, calc(100% - 32px)); padding: 0; border: 1px solid #cdd8ee; border-radius: .95rem; box-shadow: 0 20px 65px #17274945; color: #15213b; }
+.desk-dialog::backdrop { background: #0c163660; }
+.desk-form { display: grid; gap: .65rem; padding: 1.35rem; }
+.desk-form label { font-size: .9rem; font-weight: 700; }
+.desk-form label span { font-weight: 400; color: #53627b; }
+.desk-form input { width: 100%; min-height: 43px; border: 1px solid #aebcda; border-radius: .5rem; font: inherit; color: inherit; padding: .55rem .65rem; background: white; }
+.desk-form .desk-actions { justify-content: flex-end; padding-top: .6rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (max-width: 760px) {
+  .desk-header-inner, .desk-main { width: min(100% - 28px, 600px); }
+  .desk-grid { grid-template-columns: 1fr; }
+  .desk-connection .desk-actions { margin-left: 0; }
+}
+.desk button.desk-link + .desk-link, .desk button.desk-link + .desk-item-state { margin-left: .8rem; }
+
+.desk-mail-dialog {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  padding: 0;
+  width: min(100%, 760px);
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  border: 0;
+  border-left: 1px solid #d7dfed;
+  background: #fff;
+  color: #15213b;
+  box-shadow: -16px 0 60px #111c3c32;
+}
+.desk-mail-dialog::backdrop { background: #111c3c66; }
+.desk-mail-reader { height: 100%; display: flex; flex-direction: column; }
+.desk-mail-toolbar {
+  flex: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .75rem;
+  padding: .75rem clamp(1rem, 5vw, 2rem);
+  background: #f4f6fb;
+  border-bottom: 1px solid #dce4f1;
+  color: #394a6a;
+  font-size: .87rem;
+  font-weight: 700;
+}
+.desk-mail-toolbar button { gap: .55rem; }
+.desk-mail-toolbar button span { font-size: 1.25rem; line-height: 1; }
+.desk-mail-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.desk-mail-scroll:focus-visible { outline-offset: -4px; }
+.desk-mail-inner { padding: clamp(1.35rem, 5vw, 2.5rem); }
+.desk-mail-inner h2 {
+  margin: 0;
+  font: 800 clamp(1.55rem, 4vw, 2.25rem)/1.2 Manrope, system-ui, sans-serif;
+  letter-spacing: -.035em;
+  overflow-wrap: anywhere;
+}
+.desk-mail-meta { display: flex; align-items: center; gap: .8rem; margin-top: 1.2rem; padding-bottom: 1.35rem; border-bottom: 1px solid #e0e6f0; }
+.desk-mail-avatar {
+  flex: 0 0 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #eaf0ff;
+  color: #354884;
+  font-size: .85rem;
+  font-weight: 800;
+}
+.desk-mail-sender { font-size: .94rem; font-weight: 700; overflow-wrap: anywhere; }
+.desk-mail-meta time { display: block; margin-top: .2rem; color: #53627b; font-size: .82rem; }
+.desk-mail-text {
+  margin-top: 1.35rem;
+  max-width: 69ch;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+  line-height: 1.75;
+  color: #263350;
+}
+.desk-mail-message { margin-top: 1.35rem; padding: 1rem; border: 1px solid #dce4f1; border-radius: .7rem; background: #f4f6fb; color: #394a6a; line-height: 1.55; }
+.desk-mail-message :is(button, a) { margin-top: .75rem; }
+@media (max-width: 520px) {
+  .desk-mail-dialog { border-left: 0; }
+  .desk-mail-toolbar { padding-top: max(.75rem, env(safe-area-inset-top)); }
+  .desk-mail-inner { padding-bottom: max(1.35rem, env(safe-area-inset-bottom)); }
+}

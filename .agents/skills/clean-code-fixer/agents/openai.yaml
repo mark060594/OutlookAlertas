@@ -1,0 +1,4 @@
+interface:
+  display_name: "Clean Code Fixer"
+  short_description: "Corrige hallazgos de claridad y documenta decisiones"
+  default_prompt: "Usa $clean-code-fixer para corregir hallazgos de legibilidad y dejar comentarios puntuales."

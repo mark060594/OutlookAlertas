@@ -1,0 +1,4 @@
+interface:
+  display_name: "Revisor de implementación contra spec"
+  short_description: "Revisa código y evidencia contra la spec vigente"
+  default_prompt: "Usa $spec-implementation-reviewer para revisar la implementación del módulo contra su spec y entregar hallazgos trazables, distinguiendo el alcance actual y lo diferido."

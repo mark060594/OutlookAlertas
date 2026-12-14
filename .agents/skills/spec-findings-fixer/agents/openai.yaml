@@ -1,0 +1,4 @@
+interface:
+  display_name: "Corrector de hallazgos de spec"
+  short_description: "Corrige hallazgos verificables de una revisión de spec"
+  default_prompt: "Usa $spec-findings-fixer para corregir los hallazgos de la revisión indicada que correspondan al alcance actual, verificar los resultados y reportar los pendientes."

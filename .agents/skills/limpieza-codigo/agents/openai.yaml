@@ -1,0 +1,7 @@
+interface:
+  display_name: "Limpieza de código"
+  short_description: "Código C# legible como una receta sencilla"
+  default_prompt: "Usa $limpieza-codigo para limpiar este código C# con una receta clara de entradas, proceso y salida."
+
+policy:
+  allow_implicit_invocation: true
