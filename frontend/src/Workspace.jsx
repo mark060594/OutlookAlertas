@@ -5,7 +5,7 @@ const dateTime = new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeSty
 const dateOnly = new Intl.DateTimeFormat('es-MX', { dateStyle: 'medium', timeZone: 'UTC' })
 const dateLabel = value => dateOnly.format(new Date(value + 'T00:00:00Z'))
 
-export function Workspace({ alerts, ready, endpoint, connection, actions, consent, notice, error, demo }) {
+export function Workspace({ alerts, ready, endpoint, connection, actions, consent, notice, error, demo, navigation, panel }) {
   const [items, setItems] = useState([])
   const [selected, setSelected] = useState(null)
   const [selectedMail, setSelectedMail] = useState(null)
@@ -118,7 +118,9 @@ export function Workspace({ alerts, ready, endpoint, connection, actions, consen
         </div>
       </header>
       <main className="desk-main">
-        <div className="desk-title"><h1>Centro de seguimiento</h1><p>Revisa tus avisos y convierte los que requieren atención en pendientes.</p></div>
+        <div className="desk-title"><h1>Centro de seguimiento</h1>{!panel && <p>Revisa tus avisos y convierte los que requieren atención en pendientes.</p>}</div>
+        {navigation}
+        {panel ?? <>
         <section className="desk-connection" aria-label="Conexión del buzón">
           <div role="status">{connection}</div>
           <div className="desk-actions">{actions}</div>
@@ -156,6 +158,7 @@ export function Workspace({ alerts, ready, endpoint, connection, actions, consen
               </li>)}</ul>}
           </section>
         </div>
+        </>}
       </main>
       {selectedMail && ready && <MailContent alert={selectedMail} onClose={() => setSelectedMail(null)} />}
       <dialog className="desk-dialog" ref={dialog} aria-labelledby="work-title" onCancel={event => { if (busy) event.preventDefault() }}

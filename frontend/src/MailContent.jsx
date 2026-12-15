@@ -25,7 +25,7 @@ export function MailContent({ alert, onClose }) {
 
     async function load() {
       try {
-        const response = await fetch('/outlook/alerts/' + encodeURIComponent(alert.id) + '/content', {
+        const response = await fetch(import.meta.env.VITE_OUTLOOK_PATH + '/alerts/' + encodeURIComponent(alert.id) + '/content', {
           cache: 'no-store', signal: controller.signal,
         })
         const next = response.ok ? { content: (await response.json()).content } : { status: response.status }
@@ -80,7 +80,7 @@ export function MailContent({ alert, onClose }) {
               : missing
                 ? 'Este correo ya no está disponible en la Bandeja de entrada.'
                 : 'No se pudo cargar el contenido. Puedes volver a intentarlo.'}</p>
-            {needsConnection && <a className="desk-button" href="/outlook/connect">Conectar Outlook</a>}
+            {needsConnection && <a className="desk-button" href={import.meta.env.VITE_OUTLOOK_PATH + '/personal/connect'}>Conectar Outlook</a>}
             {!needsConnection && !missing && <button type="button" onClick={retry}>Reintentar</button>}
           </div>}
           {result && !failed && (hasText

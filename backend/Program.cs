@@ -2,19 +2,38 @@ using System.Text.Json;
 using Microsoft.AspNetCore.SignalR;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.WebHost.UseUrls(builder.Configuration["Demo:Url"] ?? "http://127.0.0.1:5080");
+var demoUrl = builder.Configuration["Demo:Url"]!;
+var demoPath = builder.Configuration["Demo:ApiPath"]!;
+var hosted = !string.IsNullOrWhiteSpace(builder.Configuration["Outlook:PublicUrl"]);
 builder.Services.AddSignalR();
 var outlookEnabled = OutlookConnection.AddPilot(builder);
-if (outlookEnabled)
-    builder.WebHost.UseUrls(builder.Configuration["Demo:Url"] ?? "http://127.0.0.1:5080",
-        "https://localhost:5443");
+if (!hosted)
+{
+    if (outlookEnabled)
+        builder.WebHost.UseUrls(demoUrl, builder.Configuration["Outlook:LocalUrl"]!);
+    else
+        builder.WebHost.UseUrls(demoUrl);
+}
+else if (Environment.GetEnvironmentVariable("HOME") is { Length: > 0 } homeDirectory &&
+         Path.IsPathFullyQualified(homeDirectory))
+{
+    builder.Configuration["Outlook:HistoryDirectory"] =
+        Path.GetFullPath(builder.Configuration["Outlook:HistoryDirectory"]!, homeDirectory);
+}
 var app = builder.Build();
 OutlookConnection.MapPilot(app, outlookEnabled);
 OutlookWebhook.MapReceiver(app);
+app.MapGet(builder.Configuration["Demo:HealthPath"]!, () => Results.Ok(new { status = "ok" }));
+if (hosted)
+{
+    if (outlookEnabled)
+        app.MapGet("/", () => Results.Redirect(builder.Configuration["Outlook:Path"] + "/connect"));
+    app.Run();
+    return;
+}
 
 const string mailbox = "marco@example.com";
-var stateFile = builder.Configuration["Demo:StateFile"] ??
-    Path.Combine(builder.Environment.ContentRootPath, "data", "demo.json");
+var stateFile = Path.GetFullPath(builder.Configuration["Demo:StateFile"]!, builder.Environment.ContentRootPath);
 var jsonOptions = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 var state = File.Exists(stateFile)
     ? JsonSerializer.Deserialize<DemoState>(File.ReadAllText(stateFile), jsonOptions)
@@ -28,18 +47,17 @@ var stateLock = new object();
     ("Luis García", "Resumen de pendientes de esta semana")
 ];
 
-app.MapGet("/api/health", () => Results.Ok(new { status = "ok" }));
-app.MapGet("/api/demo", () =>
+app.MapGet(demoPath, () =>
 {
     lock (stateLock)
         return state;
 });
-app.MapHub<DemoHub>("/api/demo/live");
-app.MapPost("/api/demo/connect", (IHubContext<DemoHub> hub) =>
+app.MapHub<DemoHub>(demoPath + "/live");
+app.MapPost(demoPath + "/connect", (IHubContext<DemoHub> hub) =>
     UpdateDemo(current => current with { Connected = true }, hub));
-app.MapPost("/api/demo/disconnect", (IHubContext<DemoHub> hub) =>
+app.MapPost(demoPath + "/disconnect", (IHubContext<DemoHub> hub) =>
     UpdateDemo(current => current with { Connected = false }, hub));
-app.MapPost("/api/demo/alerts", (IHubContext<DemoHub> hub) => UpdateDemo(current =>
+app.MapPost(demoPath + "/alerts", (IHubContext<DemoHub> hub) => UpdateDemo(current =>
 {
     if (!current.Connected)
         return null;
@@ -49,7 +67,7 @@ app.MapPost("/api/demo/alerts", (IHubContext<DemoHub> hub) => UpdateDemo(current
     return current with { Alerts = [alert, ..current.Alerts] };
 }, hub));
 
-WorkItems.MapRoutes(app.MapGroup("/api/demo/work-items"), Path.GetFullPath(stateFile) + ".work", id =>
+WorkItems.MapRoutes(app.MapGroup(demoPath + "/work-items"), Path.GetFullPath(stateFile) + ".work", id =>
 {
     lock (stateLock)
         return state.Alerts.Any(alert => alert.Id.ToString("D") == id);

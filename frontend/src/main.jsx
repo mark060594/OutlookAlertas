@@ -8,7 +8,7 @@ import './style.css'
 const initialState = { connected: false, mailbox: '', alerts: [] }
 
 async function requestDemo(path = '', method = 'GET') {
-  const response = await fetch('/api/demo' + path, { method, cache: 'no-store' })
+  const response = await fetch(import.meta.env.VITE_DEMO_API_PATH + path, { method, cache: 'no-store' })
   if (!response.ok) throw new Error('La API no pudo completar la operación.')
   return response.json()
 }
@@ -58,7 +58,7 @@ function App() {
     let stopped = false
     let retry
     const connection = new HubConnectionBuilder()
-      .withUrl('/api/demo/live')
+      .withUrl(import.meta.env.VITE_DEMO_API_PATH + '/live')
       .withAutomaticReconnect()
       .build()
 
@@ -109,7 +109,7 @@ function App() {
 
 
   return <Workspace
-    demo alerts={demo.alerts} ready={!busy || Boolean(demo.mailbox)} endpoint="/api/demo/work-items"
+    demo alerts={demo.alerts} ready={!busy || Boolean(demo.mailbox)} endpoint={import.meta.env.VITE_DEMO_API_PATH + '/work-items'}
     connection={<><strong>{apiError ? 'Servidor no disponible' : demo.connected ? 'Buzón conectado' : 'Buzón desconectado'}</strong>{demo.connected && <small>{demo.mailbox}</small>}</>}
     error={apiError}
     notice={announcement}
@@ -123,4 +123,15 @@ function App() {
   />
 }
 
-createRoot(document.getElementById('root')).render(window.location.pathname === '/outlook/inbox' ? <OutlookInbox /> : <App />)
+const fontsUrl = import.meta.env.VITE_FONTS_URL
+if (fontsUrl) {
+  const stylesheet = document.createElement('link')
+  stylesheet.rel = 'stylesheet'
+  stylesheet.href = fontsUrl
+  document.head.append(stylesheet)
+}
+
+const outlook = import.meta.env.VITE_OUTLOOK_PATH
+const page = window.location.pathname
+const view = page === outlook + '/inbox' ? <OutlookInbox /> : <App />
+createRoot(document.getElementById('root')).render(view)

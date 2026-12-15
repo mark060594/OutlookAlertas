@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap');
 
 :root {
   font-family: "DM Sans", system-ui, sans-serif;
@@ -140,3 +139,12 @@ h1, h2, h3, p { margin: 0; }
   .desk-mail-toolbar { padding-top: max(.75rem, env(safe-area-inset-top)); }
   .desk-mail-inner { padding-bottom: max(1.35rem, env(safe-area-inset-bottom)); }
 }
+
+.desk-mailbox-tabs { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
+.desk .desk-mailbox-tabs button[aria-pressed="true"],
+.desk .desk-mailbox-tabs button[aria-pressed="true"]:hover {
+  background: #273c81;
+  border-color: #273c81;
+  color: #fff;
+}
+.desk-group-post + .desk-group-post { margin-top: 1.6rem; border-top: 1px solid #e0e6f0; }

@@ -26,9 +26,8 @@ internal static class OutlookWebhook
             settings["ClientState"] is not { Length: >= 32 and <= 128 } clientState)
             throw new InvalidOperationException("Falta la configuración del receptor de Outlook.");
 
-        var directory = settings["InboxDirectory"] ??
-            Path.Combine(app.Environment.ContentRootPath, "data", "outlook-events");
-        app.MapPost("/graph/outlook/notifications", (HttpRequest request, HttpResponse response, CancellationToken ct) =>
+        var directory = Path.GetFullPath(settings["InboxDirectory"]!, app.Environment.ContentRootPath);
+        app.MapPost(app.Configuration["Outlook:Webhook:Path"]!, (HttpRequest request, HttpResponse response, CancellationToken ct) =>
         {
             response.Headers["X-Content-Type-Options"] = "nosniff";
             response.Headers.CacheControl = "no-store";
@@ -36,11 +35,10 @@ internal static class OutlookWebhook
         }).WithMetadata(new RequestSizeLimitAttribute(64 * 1024));
     }
 
-    internal static void MapLiveReceiver(WebApplication app, OutlookAlertPilot pilot)
+    internal static void MapLiveReceiver(WebApplication app, OutlookMailboxes mailboxes)
     {
         var tenant = Guid.Parse(app.Configuration["Outlook:TenantId"]!);
-        var owner = Guid.Parse(app.Configuration["Outlook:OwnerObjectId"]!);
-        app.MapPost("/graph/outlook/notifications", async (HttpRequest request, HttpResponse response, CancellationToken ct) =>
+        app.MapPost(app.Configuration["Outlook:Webhook:Path"]!, async (HttpRequest request, HttpResponse response, CancellationToken ct) =>
         {
             response.Headers["X-Content-Type-Options"] = "nosniff";
             response.Headers.CacheControl = "no-store";
@@ -59,22 +57,36 @@ internal static class OutlookWebhook
             deadline.CancelAfter(TimeSpan.FromSeconds(7));
             if (batch?.Value is not { Length: > 0 and <= 100 } events)
                 return Results.BadRequest();
-            if (pilot.Active is not { } active)
-                return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
-            if (events.Any(item => !IsExpected(item, tenant, active.Id, owner, active.ClientState)))
-                return Results.BadRequest();
+            var activeSubscriptions = new Dictionary<Guid, (OutlookAlertPilot Mailbox, OutlookAlertPilot.Subscription Active)>();
+            foreach (var mailbox in mailboxes.ConnectedMailboxes)
+                if (mailbox.Active is { } active)
+                    activeSubscriptions.Add(active.Id, (mailbox, active));
+
+            var deliveries = new List<(OutlookAlertPilot Mailbox, Guid SubscriptionId, string MessageId)>();
+            foreach (var item in events)
+            {
+                if (!Guid.TryParse(item?.SubscriptionId, out var id))
+                    return Results.BadRequest();
+                if (!activeSubscriptions.TryGetValue(id, out var target))
+                    continue;
+                if (!IsExpected(item, tenant, id, target.Mailbox.OwnerId, target.Active.ClientState))
+                    return Results.BadRequest();
+                deliveries.Add((target.Mailbox, id, item!.ResourceData!.Id!));
+            }
 
             try
             {
-                foreach (var item in events)
-                    if (!await pilot.IngestAsync(active.Id, item!.ResourceData!.Id!, deadline.Token))
+                foreach (var delivery in deliveries)
+                    if (!await delivery.Mailbox.IngestAsync(delivery.SubscriptionId, delivery.MessageId, deadline.Token))
                         return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
             }
             catch (OperationCanceledException) when (deadline.IsCancellationRequested && !ct.IsCancellationRequested)
             {
                 return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
             }
-            return Results.Accepted();
+            return deliveries.Count == events.Length
+                ? Results.Accepted()
+                : Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
         }).WithMetadata(new RequestSizeLimitAttribute(64 * 1024));
     }
 

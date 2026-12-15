@@ -12,12 +12,17 @@ internal static class WorkItems
      * Paso 2. Guardar un pendiente por aviso y permitir completar o reabrir.
      */
     internal static void MapRoutes(RouteGroupBuilder group, string directory, Func<string, bool> alertExists)
+        => MapRoutes(group, _ => directory, (_, id) => alertExists(id));
+
+    internal static void MapRoutes(RouteGroupBuilder group, Func<HttpContext, string> directoryFor,
+        Func<HttpContext, string, bool> alertExists)
     {
         var writes = new SemaphoreSlim(1);
 
-        group.MapGet("", async (HttpResponse response, CancellationToken ct) =>
+        group.MapGet("", async (HttpContext context, CancellationToken ct) =>
         {
-            response.Headers.CacheControl = "no-store";
+            context.Response.Headers.CacheControl = "no-store";
+            var directory = directoryFor(context);
             var items = new List<WorkItem>();
             if (Directory.Exists(directory))
                 foreach (var file in Directory.EnumerateFiles(directory, "*.json"))
@@ -40,10 +45,10 @@ internal static class WorkItems
             await writes.WaitAsync(ct);
             try
             {
-                var file = Path.Combine(directory, alertId + ".json");
+                var file = Path.Combine(directoryFor(request.HttpContext), alertId + ".json");
                 if (await ReadAsync(file, ct) is { } existing)
                     return Results.Ok(existing);
-                if (!alertExists(alertId))
+                if (!alertExists(request.HttpContext, alertId))
                     return Results.NotFound();
 
                 var item = new WorkItem(alertId, title, input.DueDate, false, DateTimeOffset.UtcNow);
@@ -61,7 +66,7 @@ internal static class WorkItems
             await writes.WaitAsync(ct);
             try
             {
-                var file = Path.Combine(directory, alertId + ".json");
+                var file = Path.Combine(directoryFor(request.HttpContext), alertId + ".json");
                 if (await ReadAsync(file, ct) is not { } item)
                     return Results.NotFound();
 
