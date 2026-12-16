@@ -7,9 +7,10 @@ using System.Text.Json.Serialization;
 using Microsoft.Extensions.Caching.Memory;
 
 internal sealed class OutlookGroupConversations(
-    IHttpClientFactory clients, IConfiguration configuration, IMemoryCache cache)
+    IHttpClientFactory clients, IConfiguration configuration, IMemoryCache cache, IOutlookClassificationQueue? classification = null)
 {
     internal const string SessionClaim = "outlook-group-session";
+    private const string ClassificationSessionKey = "outlook-group-classification-session";
     private readonly Uri graph = new(configuration["Outlook:GraphUrl"]!, UriKind.Absolute);
     private readonly string groupPath = Guid.TryParse(configuration["Outlook:GroupId"], out var group)
         ? $"groups/{group:D}" : "";
@@ -19,6 +20,77 @@ internal sealed class OutlookGroupConversations(
         out var startedAt) ? startedAt : null;
 
     internal bool Enabled => groupPath.Length > 0 && trackingStartedAt.HasValue;
+
+    internal Guid? ClassifiableMailbox =>
+        Enabled && FindClassificationToken() is not null && Guid.TryParse(configuration["Outlook:GroupId"], out var group)
+            ? group : null;
+
+    internal async Task<(string Subject, string Body, string[] PreviousMessages)?> ReadForClassificationAsync(
+        Guid mailboxId, string conversationId, string messageId, CancellationToken ct)
+    {
+        var token = FindClassificationToken();
+        if (token is null || trackingStartedAt is not { } cutoff ||
+            !Guid.TryParse(configuration["Outlook:GroupId"], out var group) || group != mailboxId)
+            return null;
+
+        var conversationPath = groupPath + "/conversations/" + Uri.EscapeDataString(conversationId);
+        var threads = await ReadPagesAsync<Thread>(new Uri(graph, conversationPath + "/threads?$select=id"), token, ct);
+        foreach (var thread in threads)
+        {
+            var postsPath = conversationPath + "/threads/" + Uri.EscapeDataString(thread.Id) + "/posts";
+            var post = await ReadPostAsync(postsPath, messageId, token, ct);
+            if (post is null)
+                continue;
+            if (post?.Id != messageId || post.ReceivedDateTime is not { } received || received < cutoff ||
+                post.Body?.Content is not { } body)
+                return null;
+
+            using var topicResponse = await GetAsync(new Uri(graph, conversationPath + "?$select=id,topic"), token, ct);
+            topicResponse.EnsureSuccessStatusCode();
+            var conversation = await topicResponse.Content.ReadFromJsonAsync<Conversation>(cancellationToken: ct);
+            if (conversation?.Id != conversationId)
+                return null;
+
+            var previousMessages = await ReadPreviousMessagesAsync(postsPath, received, token, ct);
+            if (FindClassificationToken() == token)
+                return (conversation.Topic ?? "(Sin asunto)", body, previousMessages);
+            return null;
+        }
+        return null;
+    }
+
+    private async Task<string[]> ReadPreviousMessagesAsync(string postsPath, DateTimeOffset received, string token,
+        CancellationToken ct)
+    {
+        var posts = await ReadPagesAsync<Post>(new Uri(graph, postsPath + "?$select=id,receivedDateTime"), token, ct);
+        var previous = posts.Where(post => post.ReceivedDateTime < received && !string.IsNullOrEmpty(post.Id))
+            .OrderByDescending(post => post.ReceivedDateTime)
+            .ThenBy(post => post.Id, StringComparer.Ordinal)
+            .Take(3)
+            .Reverse();
+        var context = new List<string>(3);
+        foreach (var candidate in previous)
+        {
+            var post = await ReadPostAsync(postsPath, candidate.Id, token, ct);
+            if (post?.Id == candidate.Id && post.ReceivedDateTime < received && post.Body?.Content is { } body &&
+                !string.IsNullOrWhiteSpace(body))
+                context.Add(body.Length <= 4000 ? body : body[..4000]);
+        }
+        return context.ToArray();
+    }
+
+    private async Task<Post?> ReadPostAsync(string postsPath, string id, string token, CancellationToken ct)
+    {
+        var url = new Uri(graph, postsPath + "/" + Uri.EscapeDataString(id) + "?$select=id,receivedDateTime,body");
+        using var response = await GetAsync(url, token, ct);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+            return null;
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<Post>(cancellationToken: ct);
+    }
+
+    private string? FindClassificationToken() =>
+        cache.Get<string>(ClassificationSessionKey) is { } session ? cache.Get<string>(CacheKey(session)) : null;
 
     internal async Task<bool> IsTenantMemberAsync(ClaimsPrincipal? user, Guid tenant, string token,
         CancellationToken ct)
@@ -71,6 +143,9 @@ internal sealed class OutlookGroupConversations(
             if (!response.IsSuccessStatusCode)
                 return GraphError(response.StatusCode);
 
+            if (classification is not null && user.FindFirst(SessionClaim)?.Value is { } session)
+                cache.Set(ClassificationSessionKey, session, TimeSpan.FromMinutes(25));
+
             var page = await response.Content.ReadFromJsonAsync<Page<Conversation>>(cancellationToken: ct);
             var items = (page?.Value ?? [])
                 .Where(conversation => conversation.LastDeliveredDateTime >= startTime)
@@ -78,8 +153,31 @@ internal sealed class OutlookGroupConversations(
                 .ToArray();
             var continuation = page?.NextLink is { Length: > 0 } link &&
                 TryPageUrl(start, link, out var nextPage) && !seen.Contains(nextPage) ? nextPage : null;
+            var mailboxId = Guid.Empty;
+            if (classification is not null && Guid.TryParse(configuration["Outlook:GroupId"], out mailboxId))
+            {
+                try
+                {
+                    foreach (var conversation in items)
+                        await EnqueuePostsAsync(mailboxId, conversation, startTime, token, ct);
+                }
+                catch (HttpRequestException error) when (error.StatusCode.HasValue)
+                {
+                    return GraphError(error.StatusCode.Value);
+                }
+            }
+
             if (items.Length > 0 || continuation is null || pageIndex == 3)
-                return Results.Ok(new { items, next = continuation?.AbsoluteUri });
+            {
+                var groupResults = classification is not null && mailboxId != Guid.Empty
+                    ? await classification.ReadGroupResultsAsync(mailboxId, items.Select(item => item.Id).ToArray(), ct)
+                    : null;
+                return Results.Ok(new
+                {
+                    items = items.Select(item => item with { Classifications = groupResults?.GetValueOrDefault(item.Id) }),
+                    next = continuation?.AbsoluteUri
+                });
+            }
 
             url = continuation;
         }
@@ -108,13 +206,41 @@ internal sealed class OutlookGroupConversations(
                 posts.AddRange(await ReadPagesAsync<Post>(postsUrl, token, ct));
             }
 
-            return Results.Ok(posts.Where(post => post.ReceivedDateTime >= startTime)
-                .OrderBy(post => post.ReceivedDateTime));
+            var recent = posts.Where(post => post.ReceivedDateTime >= startTime)
+                .OrderBy(post => post.ReceivedDateTime).ToArray();
+            var results = classification is not null && Guid.TryParse(configuration["Outlook:GroupId"], out var mailboxId)
+                ? await classification.ReadResultsAsync(mailboxId, "shared", recent.Select(post => post.Id).ToArray(), ct)
+                : null;
+            return Results.Ok(recent.Select(post =>
+                post with { Classification = results?.GetValueOrDefault(post.Id) }));
         }
         catch (HttpRequestException error) when (error.StatusCode.HasValue)
         {
             return GraphError(error.StatusCode.Value);
         }
+    }
+
+    private async Task EnqueuePostsAsync(Guid mailboxId, Conversation conversation, DateTimeOffset cutoff,
+        string token, CancellationToken ct)
+    {
+        var cacheKey = $"classification:{mailboxId:D}:{conversation.Id}";
+        if (cache.TryGetValue<DateTimeOffset?>(cacheKey, out var indexedAt) &&
+            indexedAt >= conversation.LastDeliveredDateTime)
+            return;
+
+        var threadsUrl = new Uri(graph, groupPath + "/conversations/" +
+            Uri.EscapeDataString(conversation.Id) + "/threads?$select=id");
+        var threads = await ReadPagesAsync<Thread>(threadsUrl, token, ct);
+        foreach (var thread in threads)
+        {
+            var postsUrl = new Uri(graph, groupPath + "/threads/" +
+                Uri.EscapeDataString(thread.Id) + "/posts?$select=id,receivedDateTime");
+            var posts = await ReadPagesAsync<Post>(postsUrl, token, ct);
+            foreach (var post in posts.Where(post => post.ReceivedDateTime >= cutoff && !string.IsNullOrEmpty(post.Id)))
+                await classification!.EnqueueAsync(mailboxId, post.Id, conversation.Id, ct);
+        }
+
+        cache.Set(cacheKey, conversation.LastDeliveredDateTime, TimeSpan.FromMinutes(10));
     }
 
     private async Task<List<T>> ReadPagesAsync<T>(Uri start, string token, CancellationToken ct)
@@ -172,9 +298,15 @@ internal sealed class OutlookGroupConversations(
 
     private sealed record UserProfile(string Id, string? UserType);
     private sealed record Page<T>(T[]? Value, [property: JsonPropertyName("@odata.nextLink")] string? NextLink);
-    private sealed record Conversation(string Id, string? Topic, DateTimeOffset? LastDeliveredDateTime);
+    private sealed record Conversation(string Id, string? Topic, DateTimeOffset? LastDeliveredDateTime)
+    {
+        public OutlookClassificationResult[]? Classifications { get; init; }
+    }
     private sealed record Thread(string Id);
-    private sealed record Post(string Id, Author? From, DateTimeOffset? ReceivedDateTime, Body? Body);
+    private sealed record Post(string Id, Author? From, DateTimeOffset? ReceivedDateTime, Body? Body)
+    {
+        public OutlookClassificationResult? Classification { get; init; }
+    }
     private sealed record Author(EmailAddress? EmailAddress);
     private sealed record EmailAddress(string? Name, string? Address);
     private sealed record Body(string? ContentType, string? Content);

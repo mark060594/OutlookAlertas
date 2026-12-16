@@ -1,3 +1,4 @@
+import { Classification } from './Classification'
 import React, { useEffect, useRef, useState } from 'react'
 
 const receivedFormat = new Intl.DateTimeFormat('es-MX', {
@@ -73,6 +74,7 @@ export function MailContent({ alert, onClose }) {
               {!Number.isNaN(receivedAt.valueOf()) && <time dateTime={alert.receivedAt}>{receivedFormat.format(receivedAt)}</time>}
             </div>
           </div>
+          <Classification result={alert.classification} inReader />
           {!result && <p className="desk-mail-message" role="status">Cargando contenido…</p>}
           {failed && <div className="desk-mail-message">
             <p role="alert">{needsConnection

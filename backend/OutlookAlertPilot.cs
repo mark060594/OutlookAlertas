@@ -7,7 +7,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.SignalR;
 
 internal sealed class OutlookAlertPilot(IHttpClientFactory clients, IConfiguration configuration,
-    IWebHostEnvironment environment, IHubContext<OutlookAlertsHub> hub, Guid ownerId)
+    IWebHostEnvironment environment, IHubContext<OutlookAlertsHub> hub, Guid ownerId, IOutlookClassificationQueue? classification = null)
 {
     private readonly Uri graphRoot = new(configuration["Outlook:GraphUrl"]!, UriKind.Absolute);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
@@ -26,6 +26,9 @@ internal sealed class OutlookAlertPilot(IHttpClientFactory clients, IConfigurati
     internal bool HasAlert(string id) => File.Exists(Path.Combine(historyDirectory, id + ".json"));
 
     internal bool ReadContentEnabled => configuration.GetValue<bool>("Outlook:ReadContent");
+
+    internal bool CanReadForClassification => ReadContentEnabled &&
+        (Active is not null || directReadConnection is { } access && access.ExpiresAt > DateTimeOffset.UtcNow);
 
     internal bool PollingEnabled => configuration.GetValue<bool>("Outlook:PollingEnabled");
     internal bool IsConfigured => GetNotificationUrl() is not null;
@@ -58,11 +61,12 @@ internal sealed class OutlookAlertPilot(IHttpClientFactory clients, IConfigurati
             await operations.WaitAsync(ct);
             try
             {
-                var cutoff = DateTimeOffset.UtcNow;
+                var now = DateTimeOffset.UtcNow;
+                var cutoff = PollingEnabled ? await ReadPollingCutoffAsync(now, ct) : now;
                 directReadConnection = ReadContentEnabled || PollingEnabled
-                    ? new ReadConnection(token, inboxId, cutoff, cutoff.AddMinutes(25))
+                    ? new ReadConnection(token, inboxId, cutoff, now.AddMinutes(25))
                     : null;
-                nextPollAt = cutoff;
+                nextPollAt = now;
                 authorizationRejected = false;
                 return true;
             }
@@ -162,21 +166,54 @@ internal sealed class OutlookAlertPilot(IHttpClientFactory clients, IConfigurati
         return await ReadSavedAlertsAsync(ct);
     }
 
-    private async Task<IReadOnlyList<OutlookAlert>> ReadSavedAlertsAsync(CancellationToken ct)
+    private async Task<DateTimeOffset> ReadPollingCutoffAsync(DateTimeOffset now, CancellationToken ct)
+    {
+        var alerts = await ReadStoredAlertsAsync(ct);
+        var latest = alerts.Where(alert => alert.MessageId is not null && alert.ReceivedAt <= now)
+            .Select(alert => (DateTimeOffset?)alert.ReceivedAt).Max();
+        if (latest is { } receivedAt)
+            return receivedAt;
+
+        var checkpoint = Path.Combine(historyDirectory, ".polling-start");
+        if (File.Exists(checkpoint) &&
+            DateTimeOffset.TryParseExact(await File.ReadAllTextAsync(checkpoint, ct), "O",
+                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None,
+                out var startedAt) && startedAt <= now)
+            return startedAt;
+
+        Directory.CreateDirectory(historyDirectory);
+        var temporary = checkpoint + ".tmp";
+        await File.WriteAllTextAsync(temporary, now.ToString("O"), ct);
+        File.Move(temporary, checkpoint, overwrite: true);
+        return now;
+    }
+
+    private async Task<IReadOnlyList<StoredAlert>> ReadStoredAlertsAsync(CancellationToken ct)
     {
         if (!Directory.Exists(historyDirectory))
             return [];
 
-        var alerts = new List<OutlookAlert>();
+        var alerts = new List<StoredAlert>();
         foreach (var file in Directory.EnumerateFiles(historyDirectory, "*.json"))
         {
             await using var stream = File.OpenRead(file);
             var alert = await JsonSerializer.DeserializeAsync<StoredAlert>(stream, Json, ct);
             if (alert is not null)
-                alerts.Add(new OutlookAlert(alert.Id, alert.Sender, alert.Subject, alert.ReceivedAt,
-                    ReadContentEnabled && alert.MessageId is not null));
+                alerts.Add(alert);
         }
-        return alerts.OrderByDescending(alert => alert.ReceivedAt).ToArray();
+
+        return alerts;
+    }
+
+    private async Task<IReadOnlyList<OutlookAlert>> ReadSavedAlertsAsync(CancellationToken ct)
+    {
+        var alerts = await ReadStoredAlertsAsync(ct);
+        var results = classification is null ? null : await classification.ReadResultsAsync(
+            ownerId, "individual", alerts.Select(alert => alert.MessageId).OfType<string>().ToArray(), ct);
+        return alerts.OrderByDescending(alert => alert.ReceivedAt).Select(alert =>
+            new OutlookAlert(alert.Id, alert.Sender, alert.Subject, alert.ReceivedAt,
+                ReadContentEnabled && alert.MessageId is not null,
+                alert.MessageId is { } messageId ? results?.GetValueOrDefault(messageId) : null)).ToArray();
     }
 
     /*
@@ -221,8 +258,21 @@ internal sealed class OutlookAlertPilot(IHttpClientFactory clients, IConfigurati
         if (message.Body is null || !string.Equals(message.Body.ContentType, "text", StringComparison.OrdinalIgnoreCase))
             return Results.StatusCode(StatusCodes.Status502BadGateway);
 
-        return Results.Ok(new { content = message.Body.Content ?? "" });
+        return Results.Ok(new ReadableBody(message.Body.Content ?? ""));
     }
+
+    internal async Task<(string Subject, string Body)?> ReadForClassificationAsync(string messageId, CancellationToken ct)
+    {
+        var alertId = Path.GetFileNameWithoutExtension(AlertPath(messageId));
+        var alert = await ReadStoredAlertAsync(alertId, ct);
+        if (alert?.MessageId != messageId)
+            return null;
+
+        var result = await ReadContentAsync(alertId, ct);
+        return result is IValueHttpResult { Value: ReadableBody body } ? (alert.Subject, body.Content) : null;
+    }
+
+    private sealed record ReadableBody(string Content);
 
     #endregion
 
@@ -301,10 +351,15 @@ internal sealed class OutlookAlertPilot(IHttpClientFactory clients, IConfigurati
             : null;
     }
 
-    private Task SaveMessageAsync(string path, GraphMessage message, CancellationToken ct) =>
-        SaveAlertAsync(path, new StoredAlert(Path.GetFileNameWithoutExtension(path),
+    private async Task SaveMessageAsync(string path, GraphMessage message, CancellationToken ct)
+    {
+        if (classification is not null && !string.IsNullOrEmpty(message.Id))
+            await classification.EnqueueAsync(ownerId, message.Id, null, ct);
+
+        await SaveAlertAsync(path, new StoredAlert(Path.GetFileNameWithoutExtension(path),
             message.From?.EmailAddress?.Name ?? message.From?.EmailAddress?.Address ?? "Remitente desconocido",
             message.Subject ?? "(Sin asunto)", message.ReceivedDateTime, message.Id), ct);
+    }
 
     private bool IsCurrentReadConnection(Subscription? active, ReadConnection? direct) =>
         active is not null
@@ -387,7 +442,8 @@ internal sealed class OutlookAlertPilot(IHttpClientFactory clients, IConfigurati
     private sealed record StoredAlert(string Id, string Sender, string Subject, DateTimeOffset ReceivedAt, string? MessageId);
     private sealed record ContentMessage(string Id, string ParentFolderId, MessageBody? Body);
     private sealed record MessageBody(string ContentType, string? Content);
-    internal sealed record OutlookAlert(string Id, string Sender, string Subject, DateTimeOffset ReceivedAt, bool CanReadContent = false);
+    internal sealed record OutlookAlert(string Id, string Sender, string Subject, DateTimeOffset ReceivedAt, bool CanReadContent = false,
+        OutlookClassificationResult? Classification = null);
 }
 
 internal sealed class OutlookMailboxes(IServiceProvider services, IReadOnlySet<Guid> allowedAccounts)

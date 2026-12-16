@@ -1,0 +1,54 @@
+{
+  "catalogId": "breldevs",
+  "version": 2,
+  "categories": [
+    {
+      "id": "incidentes",
+      "name": "Incidentes y bloqueos",
+      "description": "Falla activa que impide operar: algo no funciona, un servicio está interrumpido o hay trabajo detenido. La afectación está ocurriendo en este momento.",
+      "examples": [
+        "No hemos podido emitir facturas desde esta mañana y hay pedidos detenidos."
+      ]
+    },
+    {
+      "id": "solicitudes",
+      "name": "Solicitudes y atención",
+      "description": "Petición nueva de atención para un caso concreto, como aclarar un cobro individual, obtener un documento o resolver una consulta de un cliente.",
+      "examples": [
+        "Un cliente pide una copia de su factura con los datos actualizados."
+      ]
+    },
+    {
+      "id": "aprobaciones",
+      "name": "Revisiones y aprobaciones",
+      "description": "El equipo debe dar su visto bueno, autorizar una propuesta o tomar una decisión explícita.",
+      "examples": [
+        "¿Pueden revisar la orden de compra y confirmar si se aprueba?"
+      ]
+    },
+    {
+      "id": "confirmaciones",
+      "name": "Confirmaciones y entregas",
+      "description": "Notifica un resultado ya completado: el pedido fue entregado, el trámite quedó cerrado o el trabajo terminó exitosamente.",
+      "examples": [
+        "El proveedor confirma que entregó los materiales y adjunta el acuse."
+      ]
+    },
+    {
+      "id": "seguimiento",
+      "name": "Seguimiento y coordinación",
+      "description": "Consulta del estado, fecha de entrega o avance de un compromiso que ya estaba acordado y sigue pendiente.",
+      "examples": [
+        "¿En qué fecha podremos completar el pedido que quedó pendiente la semana pasada?"
+      ]
+    },
+    {
+      "id": "informativo",
+      "name": "Informativo",
+      "description": "Aviso general o información de referencia que no requiere una acción del equipo.",
+      "examples": [
+        "La sucursal tendrá un horario especial el próximo lunes."
+      ]
+    }
+  ]
+}

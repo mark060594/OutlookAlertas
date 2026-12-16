@@ -1,3 +1,5 @@
+import { ClassificationFilter, classificationKey } from './ClassificationFilter'
+import { Classification } from './Classification'
 import { MailContent } from './MailContent.jsx'
 import React, { useEffect, useRef, useState } from 'react'
 
@@ -7,6 +9,10 @@ const dateLabel = value => dateOnly.format(new Date(value + 'T00:00:00Z'))
 
 export function Workspace({ alerts, ready, endpoint, connection, actions, consent, notice, error, demo, navigation, panel }) {
   const [items, setItems] = useState([])
+  const [filter, setFilter] = useState({ key: '' })
+  const visibleAlerts = filter.key
+    ? alerts.filter(alert => classificationKey(alert.classification) === filter.key)
+    : alerts
   const [selected, setSelected] = useState(null)
   const [selectedMail, setSelectedMail] = useState(null)
   const [formTitle, setFormTitle] = useState('')
@@ -131,14 +137,20 @@ export function Workspace({ alerts, ready, endpoint, connection, actions, consen
         <p role="status" className={feedback || notice ? 'desk-feedback' : 'sr-only'}>{feedback || notice}</p>
         <div className="desk-grid">
           <section className="desk-panel" aria-labelledby="desk-alerts">
-            <header className="desk-panel-head"><h2 id="desk-alerts">Avisos</h2><span className="desk-count">{alerts.length}</span></header>
-            {!ready ? <p className="desk-empty">El historial aún no está disponible.</p> : alerts.length === 0
-              ? <p className="desk-empty">Aquí aparecerán tus correos nuevos.</p>
-              : <ul className="desk-list">{alerts.map(alert => {
+            <header className="desk-panel-head">
+              <div className="desk-panel-title"><h2 id="desk-alerts">Avisos</h2><span className="desk-count">{visibleAlerts.length}</span></div>
+              <ClassificationFilter results={alerts.map(alert => alert.classification)} selected={filter} onSelect={setFilter} />
+            </header>
+            {!ready ? <p className="desk-empty">El historial aún no está disponible.</p> : visibleAlerts.length === 0
+              ? <p className="desk-empty">{filter.key
+                ? 'No hay correos con esta clasificación.'
+                : 'Aquí aparecerán tus correos nuevos.'}</p>
+              : <ul className="desk-list">{visibleAlerts.map(alert => {
                 const item = itemsByAlert.get(alert.id)
                 return <li key={alert.id} className="desk-alert">
                   <div className="desk-avatar" aria-hidden="true">{alert.sender.trim().slice(0, 2).toUpperCase()}</div>
                   <div className="desk-row-content"><h3>{alert.subject}</h3><p>{alert.sender} <span aria-hidden="true">·</span> <time dateTime={alert.receivedAt}>{dateTime.format(new Date(alert.receivedAt))}</time></p>
+                    <Classification result={alert.classification} />
                     {alert.canReadContent && <button className="desk-link" onClick={() => setSelectedMail(alert)}>Ver contenido<span className="sr-only"> de {alert.subject}</span></button>}
                     {item ? <span className="desk-item-state">{item.completed ? 'Pendiente completado' : 'Pendiente creado'}</span>
                       : <button className="desk-link" disabled={busy} onClick={() => create(alert)}>Crear pendiente<span className="sr-only"> para {alert.subject}</span></button>}

@@ -15,7 +15,8 @@ builder.Configuration["Outlook:HistoryDirectory"] = "data/outlook-alerts";
 builder.Configuration["Outlook:Webhook:Path"] = "/graph/outlook/notifications";
 var graph = new FakeGraph();
 var signal = new FakeHub();
-var pilot = new OutlookAlertPilot(graph, builder.Configuration, builder.Environment, signal, ownerId);
+var queue = new RecordingClassificationQueue();
+var pilot = new OutlookAlertPilot(graph, builder.Configuration, builder.Environment, signal, ownerId, queue);
 try
 {
     Check(await pilot.StartAsync("test-delegated-token", "inbox-id", default), "No se creó la suscripción.");
@@ -25,6 +26,8 @@ try
     Check(await pilot.IngestAsync(active.Id, "other-folder", default), "No descartó otra carpeta.");
     Check(await pilot.IngestAsync(active.Id, "new", default), "No registró el aviso.");
     Check(await pilot.IngestAsync(active.Id, "new", default), "No aceptó el reintento.");
+    Check(queue.Entries.SequenceEqual(new[] { (ownerId, "new", (string?)null) }),
+        "Solo el correo nuevo de la bandeja debe ingresar a clasificación una vez.");
     var reloaded = new OutlookAlertPilot(graph, builder.Configuration, builder.Environment, signal, ownerId);
     var history = await reloaded.ReadHistoryAsync(default);
     Check(history.Count == 1 && history[0].Sender == "Ana" && history[0].Subject == "Seguimiento",
@@ -66,6 +69,13 @@ try
     Check((await pilot.ReadHistoryAsync(default)).Count == 2 && graph.PollReads == 1,
         "La consulta duplicó avisos o ignoró el intervalo.");
     Check(await pilot.StopAsync(default), "No se detuvo la recepción por consulta.");
+    await Task.Delay(TimeSpan.FromMilliseconds(1200));
+    graph.ArrivedWhileDisconnectedAt = DateTimeOffset.UtcNow.AddMilliseconds(-30);
+    Check(await pilot.StartAsync("test-delegated-token", "inbox-id", default), "No se pudo reconectar.");
+    var recovered = await pilot.ReadHistoryAsync(default);
+    Check(recovered.Count == 3 && recovered.Count(item => item.Subject == "Llegó sin conexión") == 1,
+        "Al reconectar se debe recuperar el correo recibido entre sesiones sin duplicar los avisos.");
+    Check(await pilot.StopAsync(default), "No se detuvo la recepción tras reconectar.");
     await CheckGroupTrackingAsync();
     Console.WriteLine("Piloto simulado correcto: aislamiento, webhook, consulta directa, lector y correos nuevos de grupo.");
 }
@@ -88,7 +98,8 @@ static async Task CheckGroupTrackingAsync()
     using var cache = new Microsoft.Extensions.Caching.Memory.MemoryCache(
         new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions());
     var graph = new FakeGroupGraph();
-    var group = new OutlookGroupConversations(graph, settings, cache);
+    var queue = new RecordingClassificationQueue();
+    var group = new OutlookGroupConversations(graph, settings, cache, queue);
     var identity = new System.Security.Claims.ClaimsIdentity("test");
     var user = new System.Security.Claims.ClaimsPrincipal(identity);
     group.StoreSession(user, "test-group-token");
@@ -98,10 +109,31 @@ static async Task CheckGroupTrackingAsync()
     Check(graph.ListReads == 2 && listed.Contains("Hilo con respuesta nueva") && !listed.Contains("Hilo histórico"),
         "La lista de breldevs debe saltar las páginas antiguas y mostrar los hilos con actividad nueva.");
 
+    await group.ListAsync(user, null, default);
+    Check(queue.Entries.SequenceEqual(new[] {
+        (Guid.Parse(settings["Outlook:GroupId"]!), "new-post", (string?)"new"),
+        (Guid.Parse(settings["Outlook:GroupId"]!), "later-post", (string?)"new")
+    }),
+        "Solo la respuesta nueva del grupo debe ingresar a clasificación una vez con su conversación.");
+
     var content = (IValueHttpResult)await group.ReadAsync(user, "new", default);
     var displayed = JsonSerializer.Serialize(content.Value);
     Check(displayed.Contains("Respuesta nueva") && !displayed.Contains("Correo histórico"),
         "Al abrir un hilo se debe excluir el contenido anterior a la activación.");
+
+    var workspaceId = Guid.Parse(settings["Outlook:GroupId"]!);
+    Check(group.ClassifiableMailbox == workspaceId, "La lectura autorizada debe habilitar la clasificación.");
+    var mail = await group.ReadForClassificationAsync(workspaceId, "new", "new-post", default);
+    Check(mail is { Subject: "Hilo con respuesta nueva", Body: "Respuesta nueva" } &&
+        mail.Value.PreviousMessages.SequenceEqual(new[] { "Correo histórico" }),
+        "El clasificador debe recibir el mensaje exacto y solo antecedentes del mismo hilo.");
+    Check(await group.ReadForClassificationAsync(workspaceId, "new", "old-post", default) is null &&
+        await group.ReadForClassificationAsync(Guid.NewGuid(), "new", "new-post", default) is null,
+        "El clasificador aceptó una publicación anterior o de otro buzón.");
+    group.EndSession(user);
+    Check(group.ClassifiableMailbox is null &&
+        await group.ReadForClassificationAsync(workspaceId, "new", "new-post", default) is null,
+        "Una sesión cerrada sigue habilitando la lectura para clasificar.");
 
     settings["Outlook:GroupTrackingStartedAt"] = "";
     Check(!new OutlookGroupConversations(graph, settings, cache).Enabled,
@@ -118,6 +150,7 @@ sealed class FakeGraph : HttpMessageHandler, IHttpClientFactory
     public int MessageReads { get; private set; }
     public int BodyReads { get; private set; }
     public int PollReads { get; private set; }
+    public DateTimeOffset? ArrivedWhileDisconnectedAt { get; set; }
     public bool Removed { get; private set; }
     public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
 
@@ -164,6 +197,15 @@ sealed class FakeGraph : HttpMessageHandler, IHttpClientFactory
         if (request.RequestUri!.AbsolutePath.EndsWith("/mailFolders/inbox/messages"))
         {
             PollReads++;
+            if (ArrivedWhileDisconnectedAt is { } delivered)
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new
+                    {
+                        value = new[] { new { id = "poll-between", parentFolderId = "inbox-id",
+                            subject = "Llegó sin conexión", receivedDateTime = delivered } }
+                    })
+                };
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = JsonContent.Create(new
@@ -220,13 +262,20 @@ sealed class FakeGroupGraph : HttpMessageHandler, IHttpClientFactory
                 }
                 : new { value = new[] { new { id = "new", topic = "Hilo con respuesta nueva", lastDeliveredDateTime = "2026-12-15T12:00:00Z" } } };
         }
+        else if (uri.AbsolutePath.EndsWith("/conversations/new"))
+            body = new { id = "new", topic = "Hilo con respuesta nueva" };
+        else if (uri.AbsolutePath.EndsWith("/posts/new-post"))
+            body = new { id = "new-post", receivedDateTime = "2026-12-15T12:00:00Z", body = new { content = "Respuesta nueva" } };
+        else if (uri.AbsolutePath.EndsWith("/posts/old-post"))
+            body = new { id = "old-post", receivedDateTime = "2026-12-15T11:59:59Z", body = new { content = "Correo histórico" } };
         else if (uri.AbsolutePath.EndsWith("/threads"))
             body = new { value = new[] { new { id = "thread" } } };
         else
             body = new { value = new[]
             {
                 new { id = "old-post", receivedDateTime = "2026-12-15T11:59:59Z", body = new { content = "Correo histórico" } },
-                new { id = "new-post", receivedDateTime = "2026-12-15T12:00:00Z", body = new { content = "Respuesta nueva" } }
+                new { id = "new-post", receivedDateTime = "2026-12-15T12:00:00Z", body = new { content = "Respuesta nueva" } },
+                new { id = "later-post", receivedDateTime = "2026-12-15T12:00:01Z", body = new { content = "Respuesta posterior" } }
             } };
         return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(body) });
     }
@@ -265,4 +314,25 @@ sealed class FakeHub : IHubContext<OutlookAlertsHub>, IHubClients, IClientProxy
     public IClientProxy Groups(IReadOnlyList<string> groupNames) => throw new NotSupportedException();
     public IClientProxy User(string userId) => throw new NotSupportedException();
     public IClientProxy Users(IReadOnlyList<string> userIds) => throw new NotSupportedException();
+}
+
+sealed class RecordingClassificationQueue : IOutlookClassificationQueue
+{
+    public List<(Guid MailboxId, string MessageId, string? ConversationId)> Entries { get; } = [];
+
+    public Task<IReadOnlyDictionary<string, OutlookClassificationResult[]>> ReadGroupResultsAsync(
+        Guid mailboxId, IReadOnlyList<string> conversationIds, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyDictionary<string, OutlookClassificationResult[]>>(
+            new Dictionary<string, OutlookClassificationResult[]>());
+
+    public Task<IReadOnlyDictionary<string, OutlookClassificationResult>> ReadResultsAsync(
+        Guid mailboxId, string mailboxType, IReadOnlyList<string> messageIds, CancellationToken ct) =>
+        Task.FromResult<IReadOnlyDictionary<string, OutlookClassificationResult>>(
+            new Dictionary<string, OutlookClassificationResult>());
+
+    public Task EnqueueAsync(Guid mailboxId, string messageId, string? conversationId, CancellationToken ct)
+    {
+        Entries.Add((mailboxId, messageId, conversationId));
+        return Task.CompletedTask;
+    }
 }

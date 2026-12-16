@@ -1,3 +1,5 @@
+import { ClassificationFilter, classificationKey } from './ClassificationFilter'
+import { Classification } from './Classification'
 import React, { useEffect, useRef, useState } from 'react'
 
 const outlook = import.meta.env.VITE_OUTLOOK_PATH
@@ -79,6 +81,7 @@ function GroupReader({ conversation, onClose }) {
                 {post.receivedDateTime && <time dateTime={post.receivedDateTime}>{dates.format(new Date(post.receivedDateTime))}</time>}
               </div>
             </div>
+            <Classification result={post.classification} inReader />
             <div className="desk-mail-text">{bodyText(post.body) || 'Sin contenido de texto.'}</div>
           </article>)}
         </div>
@@ -89,6 +92,10 @@ function GroupReader({ conversation, onClose }) {
 
 export function OutlookGroup() {
   const [list, setList] = useState({ items: [], next: null })
+  const [filter, setFilter] = useState({ key: '' })
+  const visibleItems = filter.key
+    ? list.items.filter(item => item.classifications?.some(result => classificationKey(result) === filter.key))
+    : list.items
   const [selected, setSelected] = useState(null)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(true)
@@ -166,21 +173,33 @@ export function OutlookGroup() {
   return <section className="desk-panel" aria-labelledby="group-alerts" aria-busy={busy}>
     <header className="desk-panel-head">
       <h2 id="group-alerts">Correos nuevos de breldevs</h2>
-      <button className="desk-secondary" type="button" onClick={refresh} disabled={busy}>Actualizar</button>
+      <div className="desk-panel-tools">
+        <ClassificationFilter results={list.items.flatMap(item => item.classifications ?? [])} selected={filter} onSelect={setFilter} />
+        <button className="desk-secondary" type="button" onClick={refresh} disabled={busy}>Actualizar</button>
+      </div>
     </header>
     {error && <div className="desk-empty">
       <p className="desk-feedback error" role="alert">{error.message}</p>
       {error.status === 401 && <a className="desk-button" href={outlook + '/connect'}>Conectar Outlook</a>}
     </div>}
     {busy && <p className="desk-empty" role="status">Cargando correos…</p>}
-    {!busy && !error && list.items.length === 0 && <p className="desk-empty">{list.next
-      ? 'No hay correos nuevos en esta página. Puedes revisar la siguiente.'
-      : 'Aquí aparecerán los correos nuevos de breldevs.'}</p>}
+    {!busy && !error && visibleItems.length === 0 && <p className="desk-empty">{filter.key
+      ? 'No hay hilos con esta clasificación entre los correos cargados.'
+      : list.next
+        ? 'No hay correos nuevos en esta página. Puedes revisar la siguiente.'
+        : 'Aquí aparecerán los correos nuevos de breldevs.'}</p>}
     <ul className="desk-list">
-      {list.items.map(item => <li key={item.id} className="desk-alert">
+      {visibleItems.map(item => <li key={item.id} className="desk-alert">
         <div className="desk-row-content">
           <h3>{item.topic || '(Sin asunto)'}</h3>
           {item.lastDeliveredDateTime && <p><time dateTime={item.lastDeliveredDateTime}>{dates.format(new Date(item.lastDeliveredDateTime))}</time></p>}
+          {item.classifications?.length > 0 && <div aria-label="Clasificación por mensaje">
+            <p className="desk-thread-summary">Clasificación por mensaje en este hilo</p>
+            <div className="desk-classification-list">
+              {item.classifications.map(result => <Classification
+                key={result.status + ':' + (result.categoryId ?? '')} result={result} />)}
+            </div>
+          </div>}
           <button className="desk-link" type="button" onClick={event => {
             opener.current = event.currentTarget
             setSelected(item)

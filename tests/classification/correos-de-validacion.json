@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "informe-inventario",
+      "catalogIds": [
+        "mi-buzon"
+      ],
+      "subject": "Inventario para el comité",
+      "body": "Prepara la lista de existencias de cada sucursal y envíamela el jueves para presentarla al comité.",
+      "expected": {
+        "categoryId": "solicitudes",
+        "needsReview": false
+      }
+    },
+    {
+      "id": "visto-bueno-local",
+      "catalogIds": [
+        "mi-buzon"
+      ],
+      "subject": "Renovación del local",
+      "body": "¿Das tu visto bueno para firmar la renovación del contrato de arrendamiento?",
+      "expected": {
+        "categoryId": "aprobaciones",
+        "needsReview": false
+      }
+    },
+    {
+      "id": "mover-capacitacion",
+      "catalogIds": [
+        "mi-buzon"
+      ],
+      "subject": "Cambio de la capacitación",
+      "body": "La sesión de capacitación que estaba prevista para el martes se hará el jueves a la misma hora.",
+      "expected": {
+        "categoryId": "agenda",
+        "needsReview": false
+      }
+    },
+    {
+      "id": "aclarar-devolucion",
+      "catalogIds": [
+        "breldevs"
+      ],
+      "subject": "Devolución de un cliente",
+      "body": "Un cliente solicita ayuda porque la devolución de su compra aparece por un importe menor al que pagó.",
+      "expected": {
+        "categoryId": "solicitudes",
+        "needsReview": false
+      }
+    },
+    {
+      "id": "almacen-inoperante",
+      "catalogIds": [
+        "breldevs"
+      ],
+      "subject": "Despachos interrumpidos",
+      "body": "El lector del almacén está fuera de servicio. El equipo no puede sacar mercancía y los camiones están esperando.",
+      "expected": {
+        "categoryId": "incidentes",
+        "needsReview": false
+      }
+    },
+    {
+      "id": "mantenimiento-terminado",
+      "catalogIds": [
+        "breldevs"
+      ],
+      "subject": "Mantenimiento completado",
+      "body": "El contratista terminó hoy la revisión de los equipos y entregó el acta firmada.",
+      "expected": {
+        "categoryId": "confirmaciones",
+        "needsReview": false
+      }
+    },
+    {
+      "id": "fecha-contrato",
+      "catalogIds": [
+        "breldevs"
+      ],
+      "subject": "Fecha del contrato actualizado",
+      "body": "El jueves acordamos que nos mandarían la versión actualizada del contrato. ¿Qué día estará lista?",
+      "expected": {
+        "categoryId": "seguimiento",
+        "needsReview": false
+      }
+    },
+    {
+      "id": "referencia-imprecisa",
+      "catalogIds": [
+        "mi-buzon",
+        "breldevs"
+      ],
+      "subject": "Sobre el tema pendiente",
+      "body": "¿Me ayudan con eso que comentamos?",
+      "expected": {
+        "categoryId": null,
+        "needsReview": true
+      }
+    }
+  ]
+}

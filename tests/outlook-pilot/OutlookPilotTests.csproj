@@ -7,5 +7,6 @@
   <ItemGroup>
     <Compile Include="../../backend/OutlookAlertPilot.cs" Link="OutlookAlertPilot.cs" />
     <Compile Include="../../backend/OutlookGroupConversations.cs" Link="OutlookGroupConversations.cs" />
+    <Compile Include="../../backend/classification/IOutlookClassificationQueue.cs" Link="IOutlookClassificationQueue.cs" />
   </ItemGroup>
 </Project>

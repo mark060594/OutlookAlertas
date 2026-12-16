@@ -1,7 +1,14 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+if (builder.Configuration.GetConnectionString("OutlookAlertas") is { Length: > 0 } connectionString)
+{
+    builder.Services.AddDbContext<OutlookAlertas.Data.OutlookAlertasDbContext>(
+        options => options.UseSqlServer(connectionString));
+    builder.Services.AddSingleton<IOutlookClassificationQueue, OutlookClassificationQueue>();
+}
 var demoUrl = builder.Configuration["Demo:Url"]!;
 var demoPath = builder.Configuration["Demo:ApiPath"]!;
 var hosted = !string.IsNullOrWhiteSpace(builder.Configuration["Outlook:PublicUrl"]);
@@ -23,6 +30,21 @@ else if (Environment.GetEnvironmentVariable("HOME") is { Length: > 0 } homeDirec
 var app = builder.Build();
 OutlookConnection.MapPilot(app, outlookEnabled);
 OutlookWebhook.MapReceiver(app);
+if (!hosted && app.Environment.IsDevelopment() &&
+    app.Configuration.GetConnectionString("OutlookAlertas") is { Length: > 0 } &&
+    app.Configuration["Demo:ClassificationPath"] is { Length: > 0 } simulationPath)
+{
+    OutlookAlertas.Classification.ClassificationSimulation.MapRoutes(app.MapGroup(simulationPath));
+    if (app.Configuration["Demo:ClassificationWorkerToken"] is { Length: >= 32 } token)
+        OutlookAlertas.Classification.ClassificationWorker.MapRoutes(
+            app.MapGroup(simulationPath + "/worker"), token, developmentTools: true);
+}
+if (hosted && app.Configuration.GetConnectionString("OutlookAlertas") is { Length: > 0 } &&
+    app.Configuration["Classification:WorkerPath"] is { Length: > 0 } workerPath &&
+    app.Configuration["Classification:WorkerToken"] is { Length: >= 32 } workerToken)
+{
+    OutlookAlertas.Classification.ClassificationWorker.MapRoutes(app.MapGroup(workerPath), workerToken);
+}
 app.MapGet(builder.Configuration["Demo:HealthPath"]!, () => Results.Ok(new { status = "ok" }));
 if (hosted)
 {

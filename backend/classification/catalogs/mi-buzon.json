@@ -1,0 +1,46 @@
+{
+  "catalogId": "mi-buzon",
+  "version": 2,
+  "categories": [
+    {
+      "id": "solicitudes",
+      "name": "Solicitudes",
+      "description": "Petición de trabajo nuevo: preparar o enviar un informe, conseguir información o realizar una tarea. La mención de una reunión puede explicar el destino del trabajo.",
+      "examples": [
+        "¿Puedes enviarme el presupuesto actualizado para la reunión del martes?"
+      ]
+    },
+    {
+      "id": "aprobaciones",
+      "name": "Aprobaciones y decisiones",
+      "description": "El destinatario tiene que dar su visto bueno, autorizar un gasto o tomar una decisión explícita.",
+      "examples": [
+        "¿Autorizas el cambio de proveedor para el próximo trimestre?"
+      ]
+    },
+    {
+      "id": "seguimiento",
+      "name": "Seguimiento",
+      "description": "La persona pide el estado, avance o fecha de un compromiso previo que el mensaje identifica.",
+      "examples": [
+        "¿Cómo va la cotización que quedamos en enviar el viernes?"
+      ]
+    },
+    {
+      "id": "agenda",
+      "name": "Reuniones y agenda",
+      "description": "El mensaje convoca, confirma, mueve o cancela la reunión o cita en sí.",
+      "examples": [
+        "La entrevista con el candidato pasa al jueves a las once."
+      ]
+    },
+    {
+      "id": "informativo",
+      "name": "Informativo",
+      "description": "Aviso con información de referencia que no requiere una acción del destinatario.",
+      "examples": [
+        "El calendario de días festivos ya está disponible."
+      ]
+    }
+  ]
+}

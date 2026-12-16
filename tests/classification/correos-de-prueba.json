@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "id": "material-reunion",
+      "catalogIds": [
+        "mi-buzon"
+      ],
+      "subject": "Material para la reunión",
+      "body": "¿Puedes preparar y enviarme el resumen de ventas para el lunes?",
+      "expected": {
+        "categoryId": "solicitudes",
+        "needsReview": false
+      }
+    },
+    {
+      "id": "autorizacion-pedido",
+      "catalogIds": [
+        "mi-buzon"
+      ],
+      "subject": "Autorización del pedido",
+      "body": "Ya tenemos el presupuesto. ¿Puedes aprobar la compra antes del viernes?",
+      "expected": {
+        "categoryId": "aprobaciones",
+        "needsReview": false
+      }
+    },
+    {
+      "id": "cambio-horario",
+      "catalogIds": [
+        "mi-buzon"
+      ],
+      "subject": "Cambio de horario",
+      "body": "La entrevista del miércoles pasa de las diez a las doce.",
+      "expected": {
+        "categoryId": "agenda",
+        "needsReview": false
+      }
+    },
+    {
+      "id": "cobro-duplicado",
+      "catalogIds": [
+        "breldevs"
+      ],
+      "subject": "Cobro duplicado",
+      "body": "Una clienta solicita que revisemos un cargo duplicado en su factura.",
+      "expected": {
+        "categoryId": "solicitudes",
+        "needsReview": false
+      }
+    },
+    {
+      "id": "pedidos-detenidos",
+      "catalogIds": [
+        "breldevs"
+      ],
+      "subject": "Pedidos detenidos",
+      "body": "Desde las nueve no podemos registrar pedidos y tenemos entregas en espera.",
+      "expected": {
+        "categoryId": "incidentes",
+        "needsReview": false
+      }
+    },
+    {
+      "id": "entrega-confirmada",
+      "catalogIds": [
+        "breldevs"
+      ],
+      "subject": "Entrega confirmada",
+      "body": "El proveedor entregó los materiales y almacén ya recibió el pedido.",
+      "expected": {
+        "categoryId": "confirmaciones",
+        "needsReview": false
+      }
+    },
+    {
+      "id": "cotizacion-pendiente",
+      "catalogIds": [
+        "breldevs"
+      ],
+      "subject": "Cotización pendiente",
+      "body": "El lunes acordamos enviar la cotización. ¿Podrían decirnos cuándo estará lista?",
+      "expected": {
+        "categoryId": "seguimiento",
+        "needsReview": false
+      }
+    },
+    {
+      "id": "lo-de-ayer",
+      "catalogIds": [
+        "mi-buzon",
+        "breldevs"
+      ],
+      "subject": "Lo de ayer",
+      "body": "¿Podrían revisar lo de ayer? Gracias.",
+      "expected": {
+        "categoryId": null,
+        "needsReview": true
+      }
+    }
+  ]
+}
